@@ -88,7 +88,8 @@ export async function obtenerEncabezados(nombreHoja: string, camposRequeridos: s
   return encabezados;
 }
 
-// Añade una fila nueva ordenando los valores según las cabeceras reales de la hoja.
+// Limita la detección de la tabla a la columna A para que Sheets no desplace
+// la fila cuando haya huecos o datos sueltos en otras columnas.
 export async function agregarFila(
   nombreHoja: string,
   encabezados: string[],
@@ -98,8 +99,9 @@ export async function agregarFila(
   const fila = encabezados.map((campo) => valoresPorCampo[campo] ?? "");
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
-    range: nombreHoja,
+    range: `${nombreHoja}!A:A`,
     valueInputOption: "USER_ENTERED",
+    insertDataOption: "INSERT_ROWS",
     requestBody: { values: [fila] },
   });
 }

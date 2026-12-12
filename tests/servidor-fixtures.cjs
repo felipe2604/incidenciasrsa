@@ -76,7 +76,7 @@ const values = {
     return { data: { values: JSON.parse(JSON.stringify(range.endsWith("!1:1") ? [hoja[0]] : hoja)) } };
   },
   async update({ range, requestBody }) { escribir(range, requestBody.values); return { data: {} }; },
-  async append({ range, requestBody }) { hojas[range].push(...requestBody.values); return { data: {} }; },
+  async append({ range, requestBody }) { hojas[range.split("!")[0]].push(...requestBody.values); return { data: {} }; },
   async batchUpdate({ requestBody }) {
     requestBody.data.forEach((cambio) => escribir(cambio.range, cambio.values));
     return { data: {} };

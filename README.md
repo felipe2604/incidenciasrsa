@@ -219,6 +219,10 @@ La app queda disponible en `http://localhost:3000`.
 6. Compartir la hoja con el email de la cuenta de servicio (ver siguiente sección) con
    permiso de **editor**.
 
+Al añadir registros, la aplicación busca la tabla por la columna A e inserta filas
+nuevas para mantener los datos alineados con las cabeceras. Los registros antiguos
+que ya estén desplazados deben revisarse y corregirse en la hoja.
+
 ## Credenciales de Google Cloud
 
 **1. Cliente OAuth para el login (NextAuth):**

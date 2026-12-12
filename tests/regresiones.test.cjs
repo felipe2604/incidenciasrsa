@@ -258,6 +258,40 @@ test("VOCAL no puede registrar adjuntos en incidencias ajenas", async () => {
   assert.equal(escrituras, 0);
 });
 
+test("los adjuntos se insertan desde la columna A sin sobrescribir filas desplazadas", async () => {
+  const cabeceras = ["id_archivo", "id_incidencia", "nombre_original", "tipo_mime", "url_blob"];
+  const desplazada = ["", "", "", "", "", "", "ARC-anterior", "INC-anterior"];
+  const filas = [cabeceras, ["ARC-1", "INC-1", "anterior.jpg", "image/jpeg", "https://blob.test/1"], [], desplazada];
+  const api = {
+    spreadsheets: {
+      values: {
+        get: async () => ({ data: { values: filas } }),
+        append: async (solicitud) => {
+          assert.equal(solicitud.range, "Archivos!A:A");
+          assert.equal(solicitud.insertDataOption, "INSERT_ROWS");
+          filas.splice(2, 0, Array.from(solicitud.requestBody.values[0]));
+        },
+      },
+    },
+  };
+  const google = { auth: { JWT: class { async authorize() {} } }, sheets: () => api };
+  const sheets = cargar("src/lib/sheets.ts", { googleapis: { google } });
+  const archivos = cargar("src/lib/archivos.ts", {
+    "./constants": constantes, "./permissions": permisos, "@vercel/blob": {},
+    "./auditoria": { registrarAuditoria: async () => {} }, "./sheets": sheets,
+    "./incidencias": { obtenerIncidenciaDetalle: async () => ({ usuarioCreador: admin.id_usuario, usuarioCreadorEmail: admin.email }) },
+  });
+  await archivos.registrarArchivo(admin, {
+    idIncidencia: "INC-2", nombreOriginal: "foto.jpg", tipoMime: "image/jpeg",
+    tamanoBytes: 123, urlBlob: "https://blob.test/2",
+  });
+  const resultado = await archivos.listarArchivosPorIncidencia(admin, "INC-2");
+  assert.equal(resultado.length, 1);
+  assert.equal(resultado[0].nombre_original, "foto.jpg");
+  assert.equal(resultado[0].url_blob, "https://blob.test/2");
+  assert.equal(filas[4], desplazada);
+});
+
 test("subir adjuntos a una ajena se rechaza antes de crear el Blob", async () => {
   let subidas = 0;
   const esquemas = cargar("src/lib/esquemas.ts", { "./constants": constantes });
