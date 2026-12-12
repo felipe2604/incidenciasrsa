@@ -160,9 +160,14 @@ export async function listarIncidencias(actor: Usuario, filtros: FiltrosIncidenc
     .map((inc) => proyectarIncidencia(inc, actor, nombre(inc.usuario_creador, inc.usuario_creador_email)));
 }
 
-async function buscarFilaIncidencia(idIncidencia: string) {
-  const datos = await leerFilasComoObjetos(HOJAS.INCIDENCIAS);
-  const encontrada = datos.filas.find((f) => f.objeto.id_incidencia === idIncidencia);
+async function buscarFilaIncidencia(idIncidencia: string, fresco = false) {
+  let datos = await leerFilasComoObjetos(HOJAS.INCIDENCIAS, { fresco });
+  let encontrada = datos.filas.find((f) => f.objeto.id_incidencia === idIncidencia);
+  if (!encontrada && !fresco) {
+    // Otra instancia pudo crearla hace menos de un instante: se confirma sin caché.
+    datos = await leerFilasComoObjetos(HOJAS.INCIDENCIAS, { fresco: true });
+    encontrada = datos.filas.find((f) => f.objeto.id_incidencia === idIncidencia);
+  }
   if (!encontrada) throw new ErrorAplicacion("NO_ENCONTRADO", "Incidencia no encontrada.");
   return { objeto: encontrada.objeto, numeroFila: encontrada.numeroFila, encabezados: datos.encabezados };
 }
@@ -268,7 +273,7 @@ function prepararCambioEstado(actor: Usuario, inc: Incidencia, nuevoEstado: stri
 }
 
 export async function actualizarIncidencia(actor: Usuario, idIncidencia: string, datos: DatosIncidenciaEdicion): Promise<void> {
-  const { objeto, numeroFila, encabezados: encabezadosActuales } = await buscarFilaIncidencia(idIncidencia);
+  const { objeto, numeroFila, encabezados: encabezadosActuales } = await buscarFilaIncidencia(idIncidencia, true);
   const inc = objeto as Incidencia;
   if (!incidenciaEnAmbito(actor, inc)) throw new ErrorAplicacion("PERMISO_DENEGADO", "No tiene acceso a esta incidencia.");
 
@@ -333,7 +338,7 @@ export async function actualizarIncidencia(actor: Usuario, idIncidencia: string,
 }
 
 export async function cambiarEstadoIncidencia(actor: Usuario, idIncidencia: string, nuevoEstado: string): Promise<void> {
-  const { objeto, numeroFila } = await buscarFilaIncidencia(idIncidencia);
+  const { objeto, numeroFila } = await buscarFilaIncidencia(idIncidencia, true);
   const inc = objeto as Incidencia;
   if (!incidenciaEnAmbito(actor, inc)) throw new ErrorAplicacion("PERMISO_DENEGADO", "No tiene acceso a esta incidencia.");
   const ahora = new Date().toISOString();

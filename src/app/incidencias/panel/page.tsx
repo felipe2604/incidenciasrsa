@@ -20,14 +20,13 @@ const TARJETAS = [
 ] as const;
 
 export default async function PanelPage() {
-  let datos;
+  let datos, catalogos;
   try {
     const actor = await obtenerUsuarioActual();
-    datos = await obtenerDatosPanel(actor);
+    [datos, catalogos] = await Promise.all([obtenerDatosPanel(actor), obtenerCatalogos()]);
   } catch (e) {
     return <AccesoDenegado mensaje={(e as Error).message} />;
   }
-  const catalogos = await obtenerCatalogos();
 
   return (
     <div>

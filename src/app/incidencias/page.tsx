@@ -23,16 +23,18 @@ export default async function ListadoIncidenciasPage({
   searchParams: Promise<ParametrosBusqueda>;
 }) {
   const parametros = await searchParams;
-  let incidencias;
+  let incidencias, catalogos;
   try {
     const actor = await obtenerUsuarioActual();
-    incidencias = await listarIncidencias(actor, leerFiltrosIncidencias(new URLSearchParams(
-      Object.entries(parametros).filter(([, valor]) => !!valor) as [string, string][]
-    )));
+    [incidencias, catalogos] = await Promise.all([
+      listarIncidencias(actor, leerFiltrosIncidencias(new URLSearchParams(
+        Object.entries(parametros).filter(([, valor]) => !!valor) as [string, string][]
+      ))),
+      obtenerCatalogos(),
+    ]);
   } catch (e) {
     return <AccesoDenegado mensaje={(e as Error).message} />;
   }
-  const catalogos = await obtenerCatalogos();
 
   const parametrosSinFiltroRapido = new URLSearchParams();
   Object.entries(parametros).forEach(([clave, valor]) => {

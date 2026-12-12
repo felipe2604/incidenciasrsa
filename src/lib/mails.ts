@@ -28,7 +28,7 @@ export async function existeCorreo(actor: Usuario, id: string): Promise<boolean>
 
 export async function eliminarCorreo(actor: Usuario, id: string): Promise<void> {
   verificarPermiso(actor, "MAILS_GESTIONAR");
-  const datos = await leerFilasComoObjetos(HOJAS.MAILS);
+  const datos = await leerFilasComoObjetos(HOJAS.MAILS, { fresco: true });
   const fila = datos.filas.find(({ objeto }) => huella(objeto) === id);
   if (!fila) throw new ErrorAplicacion("NO_ENCONTRADO", "El correo ya no existe.");
   await eliminarFilaHoja(HOJAS.MAILS, fila.numeroFila);

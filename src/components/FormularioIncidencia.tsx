@@ -61,24 +61,29 @@ export default function FormularioIncidencia({ catalogos, onExito, onCambio, idI
     return () => controlador.abort();
   }, []);
 
+  // Hasta 3 archivos a la vez; un fallo en uno no detiene a los demás.
   async function subirArchivos(idIncidencia: string, archivos: File[]) {
-    for (const archivo of archivos) {
-      try {
-        const comprimido = await comprimirImagen(archivo);
-        await fetch("/api/archivos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            idIncidencia,
-            nombreOriginal: comprimido.nombre,
-            tipoMime: comprimido.tipoMime,
-            contenidoBase64: comprimido.base64,
-          }),
-        });
-      } catch {
-        // Se continúa con el resto de archivos aunque uno falle.
+    const pendientes = [...archivos];
+    async function trabajador() {
+      for (let archivo = pendientes.shift(); archivo; archivo = pendientes.shift()) {
+        try {
+          const comprimido = await comprimirImagen(archivo);
+          await fetch("/api/archivos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              idIncidencia,
+              nombreOriginal: comprimido.nombre,
+              tipoMime: comprimido.tipoMime,
+              contenidoBase64: comprimido.base64,
+            }),
+          });
+        } catch {
+          // Se continúa con el resto de archivos aunque uno falle.
+        }
       }
     }
+    await Promise.all(Array.from({ length: Math.min(3, pendientes.length) }, trabajador));
   }
 
   async function onSubmit(evento: React.FormEvent<HTMLFormElement>) {
@@ -304,7 +309,7 @@ export default function FormularioIncidencia({ catalogos, onExito, onCambio, idI
           {modoEdicion ? "Añadir fotos o archivos (opcional)" : "Fotos (opcional)"}
         </label>
         <input type="file" id="imagenes" name="imagenes" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple className="mt-1 w-full" />
-        <small className="text-gray-500">Puede seleccionar varios. Las fotos se reducen de tamaño automáticamente al guardar.</small>
+        <small className="text-gray-500">Puede seleccionar varios. Las fotos de más de 1 MB se reducen automáticamente al guardar.</small>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="confidencial" defaultChecked={valoresIniciales?.confidencial} /> Marcar como información

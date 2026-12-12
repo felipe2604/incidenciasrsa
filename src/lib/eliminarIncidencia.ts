@@ -14,7 +14,7 @@ export async function eliminarIncidencia(actor: Usuario, idIncidencia: string): 
   const grupos = await Promise.all([
     HOJAS.INCIDENCIAS, HOJAS.ARCHIVOS, HOJAS.COMENTARIOS, HOJAS.ACTUACIONES, HOJAS.NOTIFICACIONES,
   ].map(async (hoja) => {
-    const datos = await leerFilasComoObjetos(hoja);
+    const datos = await leerFilasComoObjetos(hoja, { fresco: true });
     return { hoja, filas: datos.filas.filter((fila) => fila.objeto.id_incidencia === idIncidencia) };
   }));
   if (!grupos.find((grupo) => grupo.hoja === HOJAS.INCIDENCIAS)?.filas.length) {

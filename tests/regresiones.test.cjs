@@ -292,6 +292,41 @@ test("los adjuntos se insertan desde la columna A sin sobrescribir filas desplaz
   assert.equal(filas[4], desplazada);
 });
 
+test("las imágenes de hasta 1 MB no se reducen y las mayores o de formato no admitido sí", () => {
+  const { requiereProcesarImagen } = cargar("src/lib/compresionImagen.ts", { "./constants": constantes });
+  const MB = 1024 * 1024;
+  assert.equal(requiereProcesarImagen({ type: "image/jpeg", size: MB }), false);
+  assert.equal(requiereProcesarImagen({ type: "image/png", size: 200 * 1024 }), false);
+  assert.equal(requiereProcesarImagen({ type: "image/jpeg", size: MB + 1 }), true);
+  assert.equal(requiereProcesarImagen({ type: "image/heic", size: 200 * 1024 }), true);
+  assert.equal(requiereProcesarImagen({ type: "application/pdf", size: 5 * MB }), false);
+});
+
+test("las lecturas de Sheets se reutilizan, se invalidan al escribir y 'fresco' las salta", async () => {
+  let lecturas = 0;
+  let autorizaciones = 0;
+  const hojas = { Archivos: [["id_archivo"], ["ARC-1"]] };
+  const api = { spreadsheets: { values: {
+    get: async ({ range }) => { lecturas++; return { data: { values: hojas[range.split("!")[0]] } }; },
+    append: async ({ range, requestBody }) => { hojas[range.split("!")[0]].push(...requestBody.values); },
+    batchUpdate: async () => {},
+  } } };
+  const google = { auth: { JWT: class { async authorize() { autorizaciones++; } } }, sheets: () => api };
+  const sheets = cargar("src/lib/sheets.ts", { googleapis: { google } });
+  assert.equal((await sheets.leerFilasComoObjetos("Archivos")).filas.length, 1);
+  assert.equal((await sheets.leerFilasComoObjetos("Archivos")).filas.length, 1);
+  assert.equal(lecturas, 1);
+  await sheets.leerFilasComoObjetos("Archivos", { fresco: true });
+  assert.equal(lecturas, 2);
+  await sheets.agregarFila("Archivos", ["id_archivo"], { id_archivo: "ARC-2" });
+  assert.equal((await sheets.leerFilasComoObjetos("Archivos")).filas.length, 2);
+  assert.equal(lecturas, 3);
+  const [primera] = (await sheets.leerFilasComoObjetos("Archivos")).filas;
+  primera.objeto.id_archivo = "MODIFICADO";
+  assert.equal((await sheets.leerFilasComoObjetos("Archivos")).filas[0].objeto.id_archivo, "ARC-1");
+  assert.equal(autorizaciones, 1);
+});
+
 test("subir adjuntos a una ajena se rechaza antes de crear el Blob", async () => {
   let subidas = 0;
   const esquemas = cargar("src/lib/esquemas.ts", { "./constants": constantes });

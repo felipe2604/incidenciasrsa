@@ -44,7 +44,7 @@ export default function CampanaNotificaciones({ correo }: { correo: string }) {
       finally { enCurso = false; }
     }
     void actualizar();
-    const intervalo = window.setInterval(actualizar, 120000);
+    const intervalo = window.setInterval(actualizar, 300000);
     window.addEventListener("focus", actualizar);
     return () => { controlador.abort(); window.clearInterval(intervalo); window.removeEventListener("focus", actualizar); };
   }, [correo, revision]);

@@ -1,9 +1,10 @@
+import { after } from "next/server";
 import { HOJAS } from "./constants";
 import { agregarFila, obtenerEncabezados } from "./sheets";
 
 // Registro de auditoría — puerto de Auditoria.gs. No lanza si falla: un fallo
 // al auditar nunca debe impedir la operación de negocio que se está auditando.
-export async function registrarAuditoria(
+async function escribirAuditoria(
   accion: string,
   entidad: string,
   idEntidad: string,
@@ -23,5 +24,23 @@ export async function registrarAuditoria(
     });
   } catch {
     // Silenciado intencionadamente: ver comentario superior.
+  }
+}
+
+// El apunte se escribe en segundo plano: `after` mantiene viva la función
+// serverless hasta que termina, pero la respuesta al usuario no espera por él.
+// Fuera de una petición (scripts, pruebas) `after` no está disponible y se espera.
+export async function registrarAuditoria(
+  accion: string,
+  entidad: string,
+  idEntidad: string,
+  detalle: string,
+  resultado: "OK" | "ERROR"
+): Promise<void> {
+  const escritura = escribirAuditoria(accion, entidad, idEntidad, detalle, resultado);
+  try {
+    after(escritura);
+  } catch {
+    await escritura;
   }
 }

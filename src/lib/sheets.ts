@@ -11,10 +11,47 @@ function obtenerAuth() {
   });
 }
 
-async function obtenerApiSheets() {
-  const auth = obtenerAuth();
-  await auth.authorize();
-  return google.sheets({ version: "v4", auth });
+type ApiSheets = ReturnType<typeof google.sheets>;
+
+// El cliente JWT renueva su token de acceso cuando caduca, así que se crea una
+// sola vez por instancia en lugar de pedir un token nuevo en cada llamada.
+let clienteSheets: Promise<ApiSheets> | null = null;
+
+function obtenerApiSheets(): Promise<ApiSheets> {
+  if (!clienteSheets) {
+    const auth = obtenerAuth();
+    const cliente = auth.authorize().then(() => google.sheets({ version: "v4", auth }));
+    cliente.catch(() => { if (clienteSheets === cliente) clienteSheets = null; });
+    clienteSheets = cliente;
+  }
+  return clienteSheets;
+}
+
+// Las lecturas se reutilizan unos segundos entre peticiones de la misma
+// instancia para no agotar la cuota de la API (60 lecturas/min por usuario).
+// Toda escritura invalida la hoja afectada; las rutas que modifican filas por
+// número leen con { fresco: true } para no escribir sobre datos obsoletos.
+const TTL_LECTURA_MS = 10_000;
+
+interface EntradaCache { expira: number; valores: Promise<unknown[][]> }
+const cacheLecturas = new Map<string, EntradaCache>();
+
+function leerRango(rango: string, fresco = false): Promise<unknown[][]> {
+  const previa = cacheLecturas.get(rango);
+  if (!fresco && previa && previa.expira > Date.now()) return previa.valores;
+  const valores = obtenerApiSheets()
+    .then((sheets) => sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: rango }))
+    .then((resp) => (resp.data.values || []) as unknown[][]);
+  const entrada = { expira: Date.now() + TTL_LECTURA_MS, valores };
+  cacheLecturas.set(rango, entrada);
+  valores.catch(() => { if (cacheLecturas.get(rango) === entrada) cacheLecturas.delete(rango); });
+  return valores;
+}
+
+function invalidarHoja(nombreHoja: string) {
+  for (const rango of [...cacheLecturas.keys()]) {
+    if (rango === nombreHoja || rango.startsWith(`${nombreHoja}!`)) cacheLecturas.delete(rango);
+  }
 }
 
 function columnaAIndiceLetra(indiceBase0: number) {
@@ -42,16 +79,15 @@ export interface FilaConIndice {
 
 // Equivalente a leerFilasComoObjetos_ de Utilidades.gs.
 export async function leerFilasComoObjetos(
-  nombreHoja: string
+  nombreHoja: string,
+  opciones: { fresco?: boolean } = {}
 ): Promise<{ encabezados: string[]; filas: FilaConIndice[] }> {
-  const sheets = await obtenerApiSheets();
-  const resp = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: nombreHoja });
-  const datos = resp.data.values || [];
+  const datos = await leerRango(nombreHoja, opciones.fresco);
   if (datos.length < 1) return { encabezados: [], filas: [] };
-  const encabezados = datos[0] as string[];
+  const encabezados = [...(datos[0] as string[])];
   const filas: FilaConIndice[] = [];
   for (let i = 1; i < datos.length; i++) {
-    const fila = datos[i];
+    const fila = datos[i] as unknown[];
     if (!fila || fila.join("") === "") continue;
     const objeto: FilaCruda = {};
     encabezados.forEach((campo, idx) => {
@@ -63,11 +99,17 @@ export async function leerFilasComoObjetos(
 }
 
 export async function obtenerEncabezados(nombreHoja: string, camposRequeridos: string[] = []): Promise<string[]> {
-  const sheets = await obtenerApiSheets();
-  const resp = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `${nombreHoja}!1:1` });
-  const encabezados = (resp.data.values && (resp.data.values[0] as string[])) || [];
-  const faltantes = camposRequeridos.filter((campo) => !encabezados.includes(campo));
+  const rango = `${nombreHoja}!1:1`;
+  let encabezados = [...((await leerRango(rango))[0] || [])] as string[];
+  let faltantes = camposRequeridos.filter((campo) => !encabezados.includes(campo));
   if (faltantes.length > 0) {
+    // Antes de escribir cabeceras se relee sin caché: otra instancia pudo
+    // añadir columnas y no hay que pisarlas.
+    encabezados = [...((await leerRango(rango, true))[0] || [])] as string[];
+    faltantes = camposRequeridos.filter((campo) => !encabezados.includes(campo));
+  }
+  if (faltantes.length > 0) {
+    const sheets = await obtenerApiSheets();
     const info = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID, fields: "sheets.properties(sheetId,title,gridProperties.columnCount)" });
     const propiedades = info.data.sheets?.find((hoja) => hoja.properties?.title === nombreHoja)?.properties;
     const columnasNecesarias = encabezados.length + faltantes.length - (propiedades?.gridProperties?.columnCount ?? 0);
@@ -83,6 +125,7 @@ export async function obtenerEncabezados(nombreHoja: string, camposRequeridos: s
       valueInputOption: "RAW",
       requestBody: { values: [faltantes] },
     });
+    invalidarHoja(nombreHoja);
     encabezados.push(...faltantes);
   }
   return encabezados;
@@ -97,13 +140,17 @@ export async function agregarFila(
 ): Promise<void> {
   const sheets = await obtenerApiSheets();
   const fila = encabezados.map((campo) => valoresPorCampo[campo] ?? "");
-  await sheets.spreadsheets.values.append({
-    spreadsheetId: SPREADSHEET_ID,
-    range: `${nombreHoja}!A:A`,
-    valueInputOption: "USER_ENTERED",
-    insertDataOption: "INSERT_ROWS",
-    requestBody: { values: [fila] },
-  });
+  try {
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `${nombreHoja}!A:A`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: [fila] },
+    });
+  } finally {
+    invalidarHoja(nombreHoja);
+  }
 }
 
 // Equivalente a actualizarCelda_: solo toca las columnas indicadas en "cambios".
@@ -123,10 +170,14 @@ export async function actualizarCelda(
     .filter((x): x is { range: string; values: any[][] } => x !== null);
   if (data.length === 0) return;
   const sheets = await obtenerApiSheets();
-  await sheets.spreadsheets.values.batchUpdate({
-    spreadsheetId: SPREADSHEET_ID,
-    requestBody: { valueInputOption: "USER_ENTERED", data },
-  });
+  try {
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: SPREADSHEET_ID,
+      requestBody: { valueInputOption: "USER_ENTERED", data },
+    });
+  } finally {
+    invalidarHoja(nombreHoja);
+  }
 }
 
 export async function eliminarFilaHoja(nombreHoja: string, numeroFila: number): Promise<void> {
@@ -135,10 +186,14 @@ export async function eliminarFilaHoja(nombreHoja: string, numeroFila: number): 
   const info = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID, fields: "sheets.properties(sheetId,title)" });
   const sheetId = info.data.sheets?.find((hoja) => hoja.properties?.title === nombreHoja)?.properties?.sheetId;
   if (sheetId === undefined || sheetId === null) throw new Error(`Hoja no encontrada: ${nombreHoja}`);
-  await sheets.spreadsheets.batchUpdate({
-    spreadsheetId: SPREADSHEET_ID,
-    requestBody: { requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: numeroFila - 1, endIndex: numeroFila } } }] },
-  });
+  try {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId: SPREADSHEET_ID,
+      requestBody: { requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: numeroFila - 1, endIndex: numeroFila } } }] },
+    });
+  } finally {
+    invalidarHoja(nombreHoja);
+  }
 }
 
 export async function eliminarFilas(filas: { hoja: string; numeroFila: number }[]): Promise<void> {
@@ -147,10 +202,14 @@ export async function eliminarFilas(filas: { hoja: string; numeroFila: number }[
     throw new Error("No se pueden eliminar las cabeceras de una hoja.");
   }
   const sheets = await obtenerApiSheets();
-  await sheets.spreadsheets.values.batchClear({
-    spreadsheetId: SPREADSHEET_ID,
-    requestBody: { ranges: filas.map(({ hoja, numeroFila }) => `${hoja}!${numeroFila}:${numeroFila}`) },
-  });
+  try {
+    await sheets.spreadsheets.values.batchClear({
+      spreadsheetId: SPREADSHEET_ID,
+      requestBody: { ranges: filas.map(({ hoja, numeroFila }) => `${hoja}!${numeroFila}:${numeroFila}`) },
+    });
+  } finally {
+    for (const hoja of new Set(filas.map((fila) => fila.hoja))) invalidarHoja(hoja);
+  }
 }
 
 // Contador correlativo (INC000001, ACT000001...) guardado en la pestaña
@@ -196,6 +255,8 @@ export async function generarSiguienteId(prefijo: string): Promise<string> {
       return prefijo + String(siguiente).padStart(6, "0");
     } catch (e) {
       if (intento === 4) throw e;
+    } finally {
+      invalidarHoja(HOJAS_CONFIGURACION);
     }
   }
   throw new Error("No se pudo generar el identificador.");

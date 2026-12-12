@@ -30,9 +30,9 @@ function normalizarUsuario(o: FilaCruda, numeroFila: number, idUnico: boolean): 
 
 // Lista blanca real de acceso: si el email no está aquí (o está inactivo), no
 // entra, por más que el login de Google haya funcionado correctamente.
-export async function buscarUsuarioPorEmail(email: string): Promise<Usuario | null> {
+export async function buscarUsuarioPorEmail(email: string, opciones: { fresco?: boolean } = {}): Promise<Usuario | null> {
   const normalizado = email.toLowerCase().trim();
-  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS);
+  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS, opciones);
   for (const f of datos.filas) {
     if (String(f.objeto.email || "").toLowerCase().trim() === normalizado) {
       return normalizarUsuario(f.objeto, f.numeroFila, !!f.objeto.id_usuario && datos.filas.filter((fila) => fila.objeto.id_usuario === f.objeto.id_usuario).length === 1);
@@ -56,7 +56,7 @@ export async function autenticarConPassword(email: string, password: string): Pr
 
 async function comprobarCredenciales(email: string, password: string): Promise<Usuario | null> {
   if (!email || email.length > 200 || !password || password.length > 128) return null;
-  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS);
+  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS, { fresco: true });
   const fila = datos.filas.find((f) => String(f.objeto.email || "").toLowerCase().trim() === email.toLowerCase().trim());
   const usuario = fila ? normalizarUsuario(fila.objeto, fila.numeroFila, !!fila.objeto.id_usuario && datos.filas.filter((f) => f.objeto.id_usuario === fila.objeto.id_usuario).length === 1) : null;
   if (!fila || !usuario?.activo || !usuario.acceso_password ||
@@ -118,7 +118,7 @@ export async function guardarUsuario(actor: Usuario, datos: DatosUsuarioEntrada)
   }
 
   const ahora = new Date().toISOString();
-  const existente = await buscarUsuarioPorEmail(email);
+  const existente = await buscarUsuarioPorEmail(email, { fresco: true });
   let credenciales: FilaCruda = {};
   if (datos.password) {
     if (datos.password.length < 12 || datos.password.length > 128) {
@@ -137,7 +137,7 @@ export async function guardarUsuario(actor: Usuario, datos: DatosUsuarioEntrada)
     throw new ErrorAplicacion("DATOS_INVALIDOS", "Habilite el acceso con contraseña antes de establecerla.");
   }
   if (accesoPassword && !datos.password) {
-    const filas = await leerFilasComoObjetos(HOJAS.USUARIOS);
+    const filas = await leerFilasComoObjetos(HOJAS.USUARIOS, { fresco: true });
     const hashExistente = filas.filas.find((f) => String(f.objeto.email || "").toLowerCase().trim() === email)?.objeto.password_hash;
     if (!hashExistente) {
       throw new ErrorAplicacion("DATOS_INVALIDOS", "Establezca una contraseña para este usuario.", {
@@ -188,7 +188,7 @@ export async function cambiarPasswordPropia(actor: Usuario, actual: string, nuev
   if (nueva.length < 12 || nueva.length > 128) {
     throw new ErrorAplicacion("DATOS_INVALIDOS", "La contraseña debe tener entre 12 y 128 caracteres.");
   }
-  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS);
+  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS, { fresco: true });
   const fila = datos.filas.find((f) => f.objeto.id_usuario === actor.id_usuario &&
     String(f.objeto.email || "").toLowerCase().trim() === actor.email.toLowerCase().trim());
   if (!fila || !actor.acceso_password || !(await comprobarPassword(actual, fila.objeto.password_hash))) {
@@ -212,7 +212,7 @@ export async function resetearPassword(actor: Usuario, idUsuario: string, email?
   if (actor.id_usuario === idUsuario && (!correo || correo === actor.email.toLowerCase().trim())) {
     throw new ErrorAplicacion("DATOS_INVALIDOS", "Utilice Mi perfil para cambiar su propia contraseña.");
   }
-  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS);
+  const datos = await leerFilasComoObjetos(HOJAS.USUARIOS, { fresco: true });
   const coincidencias = datos.filas.filter((f) => f.objeto.id_usuario === idUsuario &&
     (!correo || String(f.objeto.email || "").toLowerCase().trim() === correo));
   if (coincidencias.length === 0) throw new ErrorAplicacion("NO_ENCONTRADO", "Usuario no encontrado.");

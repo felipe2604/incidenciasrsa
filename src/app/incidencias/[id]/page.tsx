@@ -124,6 +124,8 @@ export default async function DetalleIncidenciaPage({ params }: { params: Promis
                       <img
                         src={`/api/archivos/${a.idArchivo}/descarga`}
                         alt={a.nombreOriginal}
+                        loading="lazy"
+                        decoding="async"
                         className="h-28 w-28 rounded-md border border-marca-200 object-cover transition hover:opacity-80"
                       />
                     </a>

@@ -31,7 +31,7 @@ Repositorio: https://github.com/felipe2604/incidenciasrsa
 | Estilos | **Tailwind CSS 3** | Rapidez de maquetación, paleta de color (`marca-*`) ajustada a la identidad visual de la app original. |
 | Autenticación | **NextAuth.js** con Google y credenciales habilitadas por ADMIN, sesión JWT | El acceso a Sheets lo gestiona una cuenta de servicio; las contraseñas se guardan como hashes scrypt, nunca como texto. |
 | Base de datos | La misma **Google Sheet** ya usada por la app original, vía API de Sheets autenticada con **cuenta de servicio** | No hay que migrar datos a una base de datos nueva; el comité ya conoce y sabe editar esa hoja si hace falta. |
-| Archivos adjuntos | **Vercel Blob** | Sustituye a Google Drive; las fotos se comprimen en el navegador antes de subirlas y solo se sirven a través de una ruta propia que revalida permisos en cada descarga. |
+| Archivos adjuntos | **Vercel Blob** | Sustituye a Google Drive; las fotos de más de 1 MB se reducen en el navegador antes de subirlas (las demás se suben sin tocar) y solo se sirven a través de una ruta propia que revalida permisos en cada descarga. |
 | Validación | `zod` (forma/tipos en el borde de la API) + funciones de saneado propias (límites de negocio exactos) | Defensa en profundidad: cualquier payload manipulado a mano que no respete la forma esperada se rechaza antes de tocar la lógica de negocio. |
 
 ## Arquitectura y seguridad
@@ -69,7 +69,7 @@ Otros puntos relevantes:
 **Ya implementado:**
 - Login con Google restringido a usuarios dados de alta y activos en la hoja "Usuarios".
 - Alta de incidencias (bloque/planta o zona común, categoría, prioridad, descripción).
-- Adjuntar fotos (comprimidas automáticamente en el navegador) y PDFs.
+- Adjuntar fotos (las de más de 1 MB se reducen automáticamente en el navegador) y PDFs.
 - Listado de incidencias filtrado por ámbito del usuario, detalle, comentarios.
 - Cambios de estado siguiendo la máquina de estados original (registrada → asignada →
   en curso → resuelta → cerrada, con reapertura y cancelación).

@@ -74,7 +74,7 @@ export async function guardarOpcionCatalogo(actor: Usuario, clave: ClaveCatalogo
     throw new ErrorAplicacion("DATOS_INVALIDOS", "Revise los campos indicados.", { etiqueta: "La etiqueta es obligatoria." });
   }
 
-  const datosHoja = await leerFilasComoObjetos(HOJAS.CONFIGURACION);
+  const datosHoja = await leerFilasComoObjetos(HOJAS.CONFIGURACION, { fresco: true });
   const encabezados = datosHoja.encabezados.length > 0 ? datosHoja.encabezados : await obtenerEncabezados(HOJAS.CONFIGURACION);
   const existente = datosHoja.filas.find((f) => f.objeto.clave === clave && String(f.objeto.codigo) === codigo);
 
@@ -103,7 +103,7 @@ export async function guardarOpcionCatalogo(actor: Usuario, clave: ClaveCatalogo
 // que ya referencian ese código.
 export async function eliminarOpcionCatalogo(actor: Usuario, clave: ClaveCatalogo, codigo: string): Promise<void> {
   verificarPermiso(actor, "CATALOGOS_GESTIONAR");
-  const datosHoja = await leerFilasComoObjetos(HOJAS.CONFIGURACION);
+  const datosHoja = await leerFilasComoObjetos(HOJAS.CONFIGURACION, { fresco: true });
   const existente = datosHoja.filas.find((f) => f.objeto.clave === clave && String(f.objeto.codigo) === codigo);
   if (!existente) throw new ErrorAplicacion("NO_ENCONTRADO", "Opción de catálogo no encontrada.");
   await actualizarCelda(HOJAS.CONFIGURACION, existente.numeroFila, datosHoja.encabezados, { activo: false });

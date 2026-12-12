@@ -26,7 +26,7 @@ export async function registrarArchivo(actor: Usuario, datos: DatosArchivoNuevo)
   if (datos.tamanoBytes > LIMITES.ARCHIVO_MAX_BYTES) {
     throw new ErrorAplicacion("DATOS_INVALIDOS", "El archivo supera el tamaño máximo permitido (10 MB).");
   }
-  const idArchivo = `ARC-${Date.now()}`;
+  const idArchivo = `ARC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const encabezados = await obtenerEncabezados(HOJAS.ARCHIVOS, ["url_blob"]);
   await agregarFila(HOJAS.ARCHIVOS, encabezados, {
     id_archivo: idArchivo,

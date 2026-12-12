@@ -119,6 +119,7 @@ export const LIMITES = {
   COMENTARIO_MAX: 2000,
   TEXTO_CORTO_MAX: 200,
   ARCHIVO_MAX_BYTES: 10 * 1024 * 1024,
+  IMAGEN_MAX_BYTES: 1024 * 1024,
   TIPOS_ARCHIVO_PERMITIDOS: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
   EXTENSIONES_PERMITIDAS: ["jpg", "jpeg", "png", "webp", "pdf"],
 };

@@ -20,7 +20,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       headers: {
         "Content-Type": archivo.tipo_mime || "application/octet-stream",
         "Content-Disposition": `inline; filename="${encodeURIComponent(archivo.nombre_original || "archivo")}"`,
-        "Cache-Control": "private, no-store",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   } catch (e) {
