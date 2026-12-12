@@ -71,6 +71,12 @@ Otros puntos relevantes:
 - Alta de incidencias (bloque/planta o zona común, categoría, prioridad, descripción).
 - Adjuntar fotos (las de más de 1 MB se reducen automáticamente en el navegador) y PDFs.
 - Listado de incidencias filtrado por ámbito del usuario, detalle, comentarios.
+- Panel de inicio con «Requiere tu atención» (asignadas a ti, vencidas y por validar).
+- Listado en tarjetas o tabla ordenable, con paginación (10/20/50) y filtros guardados
+  por cuenta (se guardan en el navegador).
+- Detalle con línea de tiempo de actividad (creación, estados, ediciones, comentarios y
+  adjuntos), galería de fotos con visor ampliado y barra de acciones fija en el móvil.
+- Tema claro, oscuro o según el sistema (selector en la cabecera).
 - Cambios de estado siguiendo la máquina de estados original (registrada → asignada →
   en curso → resuelta → cerrada, con reapertura y cancelación).
 - Marcar incidencias como confidenciales (solo visibles para ADMIN/PRESIDENTE y el autor).

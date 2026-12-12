@@ -1,4 +1,4 @@
-import { ESTADOS, ESTADOS_PENDIENTES, ESTADOS_SIN_TRABAJO_PENDIENTE, HOJAS, LIMITES, ROLES, TIPO_UBICACION, type Estado } from "./constants";
+import { CAMPOS_ORDEN, ESTADOS, ESTADOS_PENDIENTES, ESTADOS_SIN_TRABAJO_PENDIENTE, HOJAS, LIMITES, PRIORIDADES, ROLES, TIPO_UBICACION, type Estado } from "./constants";
 import { actualizarCelda, agregarFila, generarSiguienteId, leerFilasComoObjetos, obtenerEncabezados } from "./sheets";
 import { ErrorAplicacion, esCreador, esResponsable, incidenciaEnAmbito, listaAmbito, puedeCambiarEstado, puedeColaborar, tienePermiso, transicionesPermitidas, usuarioTieneAmbitoTotal, verificarPermiso } from "./permissions";
 import { resolverResponsable } from "./asignaciones";
@@ -82,14 +82,23 @@ export interface FiltrosIncidencias {
   // VENCIDAS, ASIGNADAS_A_MI, FINALIZADAS), para que el listado muestre
   // exactamente el conjunto que dio lugar al contador pulsado.
   filtroRapido?: string;
+  // Orden del listado: campo (CAMPOS_ORDEN) y sentido. Sin indicar, más recientes primero.
+  orden?: string;
+  dir?: string;
 }
 
 export function leerFiltrosIncidencias(parametros: URLSearchParams): FiltrosIncidencias {
-  return Object.fromEntries(["texto", "estado", "prioridad", "categoria", "bloque", "zona", "fechaDesde", "fechaHasta", "campoFecha", "filtroRapido"]
+  return Object.fromEntries(["texto", "estado", "prioridad", "categoria", "bloque", "zona", "fechaDesde", "fechaHasta", "campoFecha", "filtroRapido", "orden", "dir"]
     .map((clave) => [clave, parametros.get(clave) || undefined]));
 }
 
 function validarFiltros(filtros: FiltrosIncidencias): void {
+  if (filtros.orden && !(CAMPOS_ORDEN as readonly string[]).includes(filtros.orden)) {
+    throw new ErrorAplicacion("DATOS_INVALIDOS", "El criterio de ordenación no es válido.");
+  }
+  if (filtros.dir && filtros.dir !== "asc" && filtros.dir !== "desc") {
+    throw new ErrorAplicacion("DATOS_INVALIDOS", "El sentido de ordenación no es válido.");
+  }
   for (const fecha of [filtros.fechaDesde, filtros.fechaHasta]) {
     if (fecha && (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !Number.isFinite(Date.parse(fecha)) || new Date(fecha).toISOString().slice(0, 10) !== fecha)) {
       throw new ErrorAplicacion("DATOS_INVALIDOS", "El rango de fechas no es válido.");
@@ -113,6 +122,20 @@ function cumpleFechas(inc: Incidencia, filtros: FiltrosIncidencias): boolean {
   });
 }
 
+export function estaVencida(inc: Incidencia, hoy = new Date().toISOString().slice(0, 10)): boolean {
+  return !ESTADOS_SIN_TRABAJO_PENDIENTE.includes(inc.estado) && !!inc.fecha_prevista_actuacion && inc.fecha_prevista_actuacion.slice(0, 10) < hoy;
+}
+
+// Incidencias que esperan una decisión de esta persona: quien puede validar
+// cierres revisa las pendientes de revisión y las resueltas; quien la creó
+// confirma las suyas ya resueltas.
+export function requiereValidacion(actor: Usuario, inc: Incidencia): boolean {
+  const valida = tienePermiso(actor, "INCIDENCIAS_VALIDAR_CIERRE");
+  if (inc.estado === ESTADOS.PENDIENTE_REVISION) return valida;
+  if (inc.estado === ESTADOS.RESUELTA) return valida || esCreador(actor, inc);
+  return false;
+}
+
 function cumpleFiltroRapido(inc: Incidencia, actor: Usuario, filtroRapido: string): boolean {
   const abierta = !ESTADOS_SIN_TRABAJO_PENDIENTE.includes(inc.estado);
   switch (filtroRapido) {
@@ -122,12 +145,14 @@ function cumpleFiltroRapido(inc: Incidencia, actor: Usuario, filtroRapido: strin
       return abierta && inc.prioridad === "URGENTE";
     case "PENDIENTES":
       return abierta && ESTADOS_PENDIENTES.includes(inc.estado);
-    case "VENCIDAS": {
-      const hoy = new Date().toISOString().slice(0, 10);
-      return abierta && !!inc.fecha_prevista_actuacion && inc.fecha_prevista_actuacion.slice(0, 10) < hoy;
-    }
+    case "VENCIDAS":
+      return estaVencida(inc);
     case "ASIGNADAS_A_MI":
       return abierta && esResponsable(actor, inc);
+    case "MIS_VENCIDAS":
+      return esResponsable(actor, inc) && estaVencida(inc);
+    case "POR_VALIDAR":
+      return requiereValidacion(actor, inc);
     case "FINALIZADAS":
       return inc.estado === ESTADOS.RESUELTA || inc.estado === ESTADOS.CERRADA;
     default:
@@ -135,10 +160,49 @@ function cumpleFiltroRapido(inc: Incidencia, actor: Usuario, filtroRapido: strin
   }
 }
 
+const RANGO_PRIORIDAD: Record<string, number> = Object.fromEntries(PRIORIDADES.map((prioridad, indice) => [prioridad, indice]));
+const RANGO_ESTADO: Record<string, number> = Object.fromEntries(Object.values(ESTADOS).map((estado, indice) => [estado, indice]));
+
+function compararIncidencias(a: Incidencia, b: Incidencia, orden: string): number {
+  const texto = (x: unknown) => String(x ?? "");
+  switch (orden) {
+    case "id":
+      return texto(a.id_incidencia).localeCompare(texto(b.id_incidencia), "es", { numeric: true });
+    case "titulo":
+      return texto(a.titulo).localeCompare(texto(b.titulo), "es", { sensitivity: "base" });
+    case "estado":
+      return (RANGO_ESTADO[a.estado] ?? 99) - (RANGO_ESTADO[b.estado] ?? 99);
+    case "prioridad":
+      return (RANGO_PRIORIDAD[a.prioridad] ?? -1) - (RANGO_PRIORIDAD[b.prioridad] ?? -1);
+    case "responsable":
+      return texto(a.responsable_nombre || a.responsable_email || a.responsable)
+        .localeCompare(texto(b.responsable_nombre || b.responsable_email || b.responsable), "es", { sensitivity: "base" });
+    case "prevista":
+      return texto(a.fecha_prevista_actuacion).slice(0, 10).localeCompare(texto(b.fecha_prevista_actuacion).slice(0, 10));
+    default:
+      return texto(a.fecha_creacion).localeCompare(texto(b.fecha_creacion));
+  }
+}
+
+// Sentido por defecto: lo más reciente primero y, en el resto de campos, ascendente.
+function ordenarIncidencias(lista: Incidencia[], filtros: FiltrosIncidencias): Incidencia[] {
+  const orden = filtros.orden || "fecha";
+  const sentido = (filtros.dir || (orden === "fecha" ? "desc" : "asc")) === "asc" ? 1 : -1;
+  return lista.slice().sort((a, b) => {
+    // Sin fecha prevista siempre al final, sea cual sea el sentido.
+    if (orden === "prevista") {
+      const vacioA = !a.fecha_prevista_actuacion;
+      const vacioB = !b.fecha_prevista_actuacion;
+      if (vacioA !== vacioB) return vacioA ? 1 : -1;
+    }
+    return compararIncidencias(a, b, orden) * sentido || String(b.fecha_creacion).localeCompare(String(a.fecha_creacion));
+  });
+}
+
 export async function listarIncidencias(actor: Usuario, filtros: FiltrosIncidencias = {}): Promise<IncidenciaProyectada[]> {
   validarFiltros(filtros);
   const [datos, nombre] = await Promise.all([leerFilasComoObjetos(HOJAS.INCIDENCIAS), obtenerResolverNombres()]);
-  return datos.filas
+  const filtradas = datos.filas
     .map((f) => f.objeto as Incidencia)
     .filter((inc) => incidenciaEnAmbito(actor, inc))
     .filter((inc) => !estaArchivada(inc) || filtros.incluirArchivadas === true)
@@ -155,8 +219,8 @@ export async function listarIncidencias(actor: Usuario, filtros: FiltrosIncidenc
       const t = filtros.texto.toLowerCase();
       const visible = proyectarIncidencia(inc, actor);
       return String(visible.titulo || "").toLowerCase().includes(t) || String(visible.descripcion || "").toLowerCase().includes(t);
-    })
-    .sort((a, b) => String(b.fecha_creacion).localeCompare(String(a.fecha_creacion)))
+    });
+  return ordenarIncidencias(filtradas, filtros)
     .map((inc) => proyectarIncidencia(inc, actor, nombre(inc.usuario_creador, inc.usuario_creador_email)));
 }
 
@@ -333,8 +397,8 @@ export async function actualizarIncidencia(actor: Usuario, idIncidencia: string,
     fecha_ultima_modificacion: ahora,
     usuario_ultima_modificacion: actor.id_usuario,
   });
-  await registrarAuditoria("EDITAR_INCIDENCIA", "INCIDENCIA", idIncidencia, "Incidencia editada", "OK");
-  if (cambioEstado) await registrarAuditoria("CAMBIAR_ESTADO", "INCIDENCIA", idIncidencia, `Nuevo estado: ${datos.estado}`, "OK");
+  await registrarAuditoria("EDITAR_INCIDENCIA", "INCIDENCIA", idIncidencia, "Incidencia editada", "OK", actor.email);
+  if (cambioEstado) await registrarAuditoria("CAMBIAR_ESTADO", "INCIDENCIA", idIncidencia, `Nuevo estado: ${datos.estado}`, "OK", actor.email);
 }
 
 export async function cambiarEstadoIncidencia(actor: Usuario, idIncidencia: string, nuevoEstado: string): Promise<void> {
@@ -349,7 +413,7 @@ export async function cambiarEstadoIncidencia(actor: Usuario, idIncidencia: stri
     fecha_ultima_modificacion: ahora,
     usuario_ultima_modificacion: actor.id_usuario,
   });
-  await registrarAuditoria("CAMBIAR_ESTADO", "INCIDENCIA", idIncidencia, `Nuevo estado: ${nuevoEstado}`, "OK");
+  await registrarAuditoria("CAMBIAR_ESTADO", "INCIDENCIA", idIncidencia, `Nuevo estado: ${nuevoEstado}`, "OK", actor.email);
 }
 
 export async function agregarComentario(actor: Usuario, idIncidencia: string, texto: string): Promise<void> {

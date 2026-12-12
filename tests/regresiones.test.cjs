@@ -517,6 +517,147 @@ test("filtros compartidos no elevan visibilidad ni buscan contenido confidencial
   assert.equal((await lib.listarIncidencias(admin, { texto: "secreto-test" })).length, 1);
 });
 
+test("el listado se ordena por campo y sentido, deja sin plazo al final y rechaza criterios inválidos", async () => {
+  const filas = [
+    { ...base, id_incidencia: "T-1", titulo: "Bomba", prioridad: "BAJA", estado: "EN_CURSO", fecha_creacion: "2026-01-01T10:00:00Z", fecha_prevista_actuacion: "2026-03-05" },
+    { ...base, id_incidencia: "T-2", titulo: "ascensor", prioridad: "URGENTE", estado: "ASIGNADA", fecha_creacion: "2026-01-03T10:00:00Z", fecha_prevista_actuacion: "" },
+    { ...base, id_incidencia: "T-10", titulo: "Césped", prioridad: "MEDIA", estado: "REGISTRADA", fecha_creacion: "2026-01-02T10:00:00Z", fecha_prevista_actuacion: "2026-02-01" },
+  ];
+  const lib = entornoIncidencias(filas);
+  const ids = async (filtros) => (await lib.listarIncidencias(admin, filtros)).map((i) => i.idIncidencia).join(",");
+  assert.equal(await ids({}), "T-2,T-10,T-1");
+  assert.equal(await ids({ orden: "fecha", dir: "asc" }), "T-1,T-10,T-2");
+  assert.equal(await ids({ orden: "id" }), "T-1,T-2,T-10");
+  assert.equal(await ids({ orden: "titulo" }), "T-2,T-1,T-10");
+  assert.equal(await ids({ orden: "prioridad", dir: "desc" }), "T-2,T-10,T-1");
+  assert.equal(await ids({ orden: "estado" }), "T-10,T-2,T-1");
+  assert.equal(await ids({ orden: "prevista" }), "T-10,T-1,T-2");
+  assert.equal(await ids({ orden: "prevista", dir: "desc" }), "T-1,T-10,T-2");
+  await assert.rejects(() => lib.listarIncidencias(admin, { orden: "inventado" }), (error) => error.codigo === "DATOS_INVALIDOS");
+  await assert.rejects(() => lib.listarIncidencias(admin, { dir: "arriba" }), (error) => error.codigo === "DATOS_INVALIDOS");
+  const leidos = lib.leerFiltrosIncidencias(new URLSearchParams("orden=titulo&dir=desc"));
+  assert.equal(leidos.orden, "titulo");
+  assert.equal(leidos.dir, "desc");
+});
+
+test("los filtros rápidos MIS_VENCIDAS y POR_VALIDAR solo incluyen lo que esa persona puede atender", async () => {
+  const ahora = new Date().toISOString();
+  const propia = { responsable_email: vocal.email, estado: "EN_CURSO" };
+  const filas = [
+    { ...base, id_incidencia: "A", ...propia, fecha_prevista_actuacion: "2000-01-01" },
+    { ...base, id_incidencia: "B", ...propia, fecha_prevista_actuacion: "2999-01-01" },
+    { ...base, id_incidencia: "C", responsable_email: admin.email, estado: "EN_CURSO", fecha_prevista_actuacion: "2000-01-01" },
+    { ...base, id_incidencia: "D", usuario_creador_email: vocal.email, estado: "RESUELTA", fecha_ultima_modificacion: ahora },
+    { ...base, id_incidencia: "E", usuario_creador: "OTRO", usuario_creador_email: admin.email, estado: "RESUELTA", fecha_ultima_modificacion: ahora },
+    { ...base, id_incidencia: "F", usuario_creador: "OTRO", usuario_creador_email: admin.email, estado: "PENDIENTE_REVISION" },
+  ];
+  const lib = entornoIncidencias(filas);
+  const ids = async (actor, filtroRapido) => (await lib.listarIncidencias(actor, { filtroRapido })).map((i) => i.idIncidencia).sort().join(",");
+  const presidente = { ...vocal, id_usuario: "PRES-TEST", email: "presidente@example.invalid", rol: "PRESIDENTE", ambito_bloques: "" };
+  assert.equal(await ids(vocal, "MIS_VENCIDAS"), "A");
+  assert.equal(await ids(vocal, "POR_VALIDAR"), "D");
+  assert.equal(await ids(presidente, "POR_VALIDAR"), "D,E,F");
+  assert.equal(await ids(presidente, "MIS_VENCIDAS"), "");
+  assert.equal(await ids(vocal, "VENCIDAS"), "A,C");
+});
+
+test("«Requiere tu atención» agrupa asignadas, vencidas y por validar por persona y limita la lista", () => {
+  const lib = entornoIncidencias([]);
+  const panel = cargar("src/lib/panel.ts", { "./constants": constantes, "./sheets": {}, "./permissions": permisos, "./incidencias": lib });
+  const mia = (id, extra = {}) => ({ ...base, id_incidencia: id, responsable_email: vocal.email, estado: "EN_CURSO", prioridad: "MEDIA", fecha_prevista_actuacion: "", ...extra });
+  const filas = [
+    mia("V-1", { fecha_prevista_actuacion: "2026-05-01" }), mia("V-2", { fecha_prevista_actuacion: "2026-04-01", prioridad: "BAJA" }),
+    mia("U-1", { prioridad: "URGENTE", fecha_prevista_actuacion: "2026-07-01" }),
+    ...["M-1", "M-2", "M-3", "M-4", "M-5"].map((id) => mia(id)),
+    { ...base, id_incidencia: "AJENA", responsable_email: admin.email, estado: "EN_CURSO", fecha_prevista_actuacion: "2026-01-01" },
+    { ...base, id_incidencia: "RES", usuario_creador_email: vocal.email, estado: "RESUELTA" },
+  ];
+  const mias = panel.calcularAtencion(vocal, filas, "2026-06-01");
+  assert.equal(mias.asignadas.total, 8);
+  assert.equal(mias.asignadas.items.length, 5);
+  assert.equal(mias.asignadas.items.slice(0, 3).map((i) => i.idIncidencia).join(","), "V-1,V-2,U-1");
+  assert.equal(mias.vencidas.total, 2);
+  assert.equal(mias.vencidas.items.map((i) => i.idIncidencia).join(","), "V-2,V-1");
+  assert.equal(mias.vencidas.items[0].vencida, true);
+  assert.equal(mias.porValidar.items.map((i) => i.idIncidencia).join(","), "RES");
+  const suyas = panel.calcularAtencion(admin, filas, "2026-06-01");
+  assert.equal(suyas.asignadas.items.map((i) => i.idIncidencia).join(","), "AJENA");
+  assert.equal(suyas.vencidas.total, 1);
+});
+
+test("paginación: ajusta páginas fuera de rango, valida parámetros y conserva filtros en los enlaces", () => {
+  const p = cargar("src/lib/paginacion.ts");
+  const lista = Array.from({ length: 45 }, (_, i) => i);
+  const tercera = p.paginar(lista, 3, 20);
+  assert.equal(tercera.items.length, 5);
+  assert.equal(`${tercera.desde}-${tercera.hasta}/${tercera.total}`, "41-45/45");
+  assert.equal(p.paginar(lista, 99, 20).pagina, 3);
+  assert.equal(p.paginar(lista, -4, 20).pagina, 1);
+  const vacia = p.paginar([], 1, 20);
+  assert.equal(`${vacia.desde}-${vacia.hasta}/${vacia.totalPaginas}`, "0-0/1");
+  assert.equal(JSON.stringify(p.leerPaginacion({ pagina: "0", tamano: "7" })), JSON.stringify({ pagina: 1, tamano: 20 }));
+  assert.equal(JSON.stringify(p.leerPaginacion({ pagina: "2", tamano: "50" })), JSON.stringify({ pagina: 2, tamano: 50 }));
+  assert.equal(JSON.stringify(p.leerPaginacion({ pagina: "abc" })), JSON.stringify({ pagina: 1, tamano: 20 }));
+  assert.equal(p.enlaceConParametros("/incidencias", { estado: "X", pagina: "3" }, { pagina: undefined, orden: "id" }), "/incidencias?estado=X&orden=id");
+  assert.equal(p.enlaceConParametros("/incidencias", {}), "/incidencias");
+  assert.equal(p.consultaDeFiltros({ texto: "a b", vista: "tabla", estado: "ASIGNADA", pagina: "2" }), "texto=a+b&estado=ASIGNADA");
+});
+
+test("la línea de tiempo ordena eventos, resuelve autores y fusiona la edición con su cambio de estado", () => {
+  const { construirActividad } = cargar("src/lib/actividad.ts", { "./constants": constantes, "./sheets": {} });
+  const nombre = (id, email) => email === "bea@example.invalid" ? "Bea" : id === "U-1" ? "Ana" : "Desconocido";
+  const eventos = construirActividad({
+    incidencia: { idIncidencia: "INC-1", fechaCreacion: "2026-03-01T09:00:00Z", creador: "Ana" },
+    comentarios: [{ id_comentario: "C2", fecha: "2026-03-01T12:00:00Z", usuario: "U-X", texto: "Dudoso" },
+      { id_comentario: "C1", fecha: "2026-03-01T11:00:00Z", usuario: "U-1", texto: "Hola" }],
+    archivos: [{ id_archivo: "A1", nombre_original: "foto.jpg", fecha_subida: "2026-03-01T09:05:00Z", usuario_subida: "U-1" }],
+    auditoria: [
+      { fecha: "2026-03-02T08:00:03Z", accion: "EDITAR_INCIDENCIA", detalle: "Incidencia editada", usuario: "bea@example.invalid" },
+      { fecha: "2026-03-02T08:00:00Z", accion: "CAMBIAR_ESTADO", detalle: "Nuevo estado: EN_CURSO", usuario: "bea@example.invalid" },
+      { fecha: "2026-03-03T08:00:00Z", accion: "EDITAR_INCIDENCIA", detalle: "Incidencia editada", usuario: "" },
+      { fecha: "sin-fecha", accion: "CAMBIAR_ESTADO", detalle: "Nuevo estado: CERRADA", usuario: "" },
+    ],
+    nombre,
+  });
+  assert.equal(eventos.map((e) => e.tipo).join(","), "CREACION,ARCHIVO,COMENTARIO,COMENTARIO,ESTADO,EDICION");
+  assert.equal(eventos[2].autor, "Ana");
+  assert.equal(eventos[3].autor, "U-X");
+  assert.equal(eventos[4].autor, "Bea");
+  assert.ok(eventos[4].texto.includes("En curso"));
+  assert.equal(eventos[5].autor, "");
+});
+
+test("la tabla marca la columna ordenada, enlaza al sentido contrario y reinicia la página", () => {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const Enlace = ({ href, children, ...resto }) => React.createElement("a", { href, ...resto }, children);
+  const Tabla = cargar("src/components/TablaIncidencias.tsx", {
+    "@/lib/constants": constantes, "@/lib/paginacion": cargar("src/lib/paginacion.ts"), "next/link": { default: Enlace },
+  }).default;
+  const incidencia = { idIncidencia: "INC1", titulo: "Fuga", estado: "EN_CURSO", prioridad: "URGENTE", tipoUbicacion: "BLOQUE", bloque: "B1",
+    responsableNombre: "Ana", fechaCreacion: "2026-03-01T09:00:00Z", fechaPrevistaActuacion: "2000-01-01" };
+  const html = renderToStaticMarkup(React.createElement(Tabla, { incidencias: [incidencia],
+    catalogos: { BLOQUES: [{ codigo: "B1", etiqueta: "Bloque 1" }], ZONAS: [] }, parametros: { orden: "titulo", dir: "asc", estado: "ASIGNADA", pagina: "4" } }));
+  assert.ok(html.includes('aria-sort="ascending"'));
+  assert.ok(html.includes("orden=titulo&amp;dir=desc"));
+  assert.ok(html.includes("estado=ASIGNADA"));
+  assert.equal(html.includes("pagina=4"), false);
+  for (const texto of ["Fuga", "Bloque 1", "Ana", "01/01/2000", "En curso"]) assert.ok(html.includes(texto), texto);
+});
+
+test("el panel de atención muestra el estado «al día» y, si hay más, enlaza al listado filtrado", () => {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const Enlace = ({ href, children, ...resto }) => React.createElement("a", { href, ...resto }, children);
+  const Panel = cargar("src/components/PanelAtencion.tsx", { "@/lib/constants": constantes, "next/link": { default: Enlace } }).default;
+  const vacio = { asignadas: { total: 0, items: [] }, vencidas: { total: 0, items: [] }, porValidar: { total: 0, items: [] } };
+  assert.ok(renderToStaticMarkup(React.createElement(Panel, { atencion: vacio })).includes("Estás al día"));
+  const html = renderToStaticMarkup(React.createElement(Panel, { atencion: { ...vacio, vencidas: { total: 7, items: [
+    { idIncidencia: "INC1", titulo: "Fuga", estado: "EN_CURSO", prioridad: "ALTA", fechaPrevista: "2026-05-01", vencida: true }] } } }));
+  for (const texto of ["Venció el 01/05/2026", "Fuga", "Ver las 7", "filtroRapido=MIS_VENCIDAS"]) assert.ok(html.includes(texto), texto);
+  assert.equal(html.includes("Estás al día"), false);
+});
+
 test("tarjetas y detalle muestran nombres completos de ubicación, planta y categoría", () => {
   const React = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");

@@ -9,13 +9,15 @@ async function escribirAuditoria(
   entidad: string,
   idEntidad: string,
   detalle: string,
-  resultado: "OK" | "ERROR"
+  resultado: "OK" | "ERROR",
+  usuario?: string
 ): Promise<void> {
   try {
-    const encabezados = await obtenerEncabezados(HOJAS.AUDITORIA);
+    const encabezados = await obtenerEncabezados(HOJAS.AUDITORIA, usuario ? ["usuario"] : []);
     await agregarFila(HOJAS.AUDITORIA, encabezados, {
       id_auditoria: `AUD-${Date.now()}`,
       fecha: new Date().toISOString(),
+      usuario: usuario || "",
       accion,
       entidad,
       id_entidad: idEntidad,
@@ -35,9 +37,10 @@ export async function registrarAuditoria(
   entidad: string,
   idEntidad: string,
   detalle: string,
-  resultado: "OK" | "ERROR"
+  resultado: "OK" | "ERROR",
+  usuario?: string
 ): Promise<void> {
-  const escritura = escribirAuditoria(accion, entidad, idEntidad, detalle, resultado);
+  const escritura = escribirAuditoria(accion, entidad, idEntidad, detalle, resultado, usuario);
   try {
     after(escritura);
   } catch {

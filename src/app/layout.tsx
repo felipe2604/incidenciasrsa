@@ -8,9 +8,15 @@ export const metadata: Metadata = {
   icons: { icon: { url: "/ico.png", type: "image/png" }, apple: "/ico.png" },
 };
 
+// Se ejecuta antes de pintar para evitar el parpadeo de tema/aspecto al cargar.
+const SCRIPT_APARIENCIA = `(function(){try{var t=localStorage.getItem("rsa-tema");var o=t==="oscuro"||(t!=="claro"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var e=document.documentElement;e.dataset.tema=o?"oscuro":"claro";e.dataset.aspecto=localStorage.getItem("rsa-aspecto")==="moderno"?"moderno":"actual";}catch(x){}})();`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_APARIENCIA }} />
+      </head>
       <body className="min-h-screen">
         <Providers>{children}</Providers>
       </body>

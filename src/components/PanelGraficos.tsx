@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ArcElement, BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip } from "chart.js";
 import { Bar, Doughnut } from "react-chartjs-2";
 
@@ -7,18 +8,42 @@ ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Le
 
 const PALETA = ["#e85d04", "#faa307", "#d00000", "#ffba08", "#dc2f02", "#9d0208", "#f48c06", "#6a040f", "#370617", "#03071e"];
 
-const OPCIONES_DOUGHNUT = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { position: "bottom" as const, labels: { boxWidth: 12, font: { size: 11 } } } },
-};
+// Las gráficas dibujan en <canvas>, así que no heredan los colores del CSS:
+// se siguen los cambios de data-tema para ajustar textos y rejilla.
+function useTemaOscuro() {
+  const [oscuro, setOscuro] = useState(false);
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const leer = () => setOscuro(raiz.dataset.tema === "oscuro");
+    leer();
+    const observador = new MutationObserver(leer);
+    observador.observe(raiz, { attributes: true, attributeFilter: ["data-tema"] });
+    return () => observador.disconnect();
+  }, []);
+  return oscuro;
+}
 
-const OPCIONES_BARRA = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-  scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
-};
+function opcionesDoughnut(oscuro: boolean) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    borderColor: oscuro ? "#172126" : "#ffffff",
+    plugins: { legend: { position: "bottom" as const, labels: { boxWidth: 12, font: { size: 11 }, color: oscuro ? "#c3d0d5" : "#374151" } } },
+  };
+}
+
+function opcionesBarra(oscuro: boolean) {
+  const texto = oscuro ? "#c3d0d5" : "#374151";
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: texto }, grid: { color: oscuro ? "#2c3b43" : "#e5e7eb" } },
+      y: { beginAtZero: true, ticks: { precision: 0, color: texto }, grid: { color: oscuro ? "#2c3b43" : "#e5e7eb" } },
+    },
+  };
+}
 
 function datosBarra(codigos: string[], valores: Record<string, number>, etiquetas: Record<string, string>) {
   return {
@@ -45,6 +70,9 @@ export default function PanelGraficos({
   const codigosEstado = Object.keys(porEstado);
   const codigosZona = Object.keys(porZona);
   const codigosBloque = Object.keys(porBloque);
+  const oscuro = useTemaOscuro();
+  const opcionesDoughnutTema = opcionesDoughnut(oscuro);
+  const opcionesBarraTema = opcionesBarra(oscuro);
 
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -59,7 +87,7 @@ export default function PanelGraficos({
                 labels: codigosEstado.map((c) => etiquetasEstado[c] || c),
                 datasets: [{ data: codigosEstado.map((c) => porEstado[c]), backgroundColor: PALETA }],
               }}
-              options={OPCIONES_DOUGHNUT}
+              options={opcionesDoughnutTema}
             />
           )}
         </div>
@@ -70,7 +98,7 @@ export default function PanelGraficos({
           {codigosZona.length === 0 ? (
             <p className="text-sm text-gray-500">Sin datos.</p>
           ) : (
-            <Bar data={datosBarra(codigosZona, porZona, etiquetasZona)} options={OPCIONES_BARRA} />
+            <Bar data={datosBarra(codigosZona, porZona, etiquetasZona)} options={opcionesBarraTema} />
           )}
         </div>
       </div>
@@ -80,7 +108,7 @@ export default function PanelGraficos({
           {codigosBloque.length === 0 ? (
             <p className="text-sm text-gray-500">Sin datos.</p>
           ) : (
-            <Bar data={datosBarra(codigosBloque, porBloque, etiquetasBloque)} options={OPCIONES_BARRA} />
+            <Bar data={datosBarra(codigosBloque, porBloque, etiquetasBloque)} options={opcionesBarraTema} />
           )}
         </div>
       </div>

@@ -110,8 +110,14 @@ export const ETIQUETAS_FILTRO_RAPIDO: Record<string, string> = {
   PENDIENTES: "Pendientes",
   VENCIDAS: "Vencidas",
   ASIGNADAS_A_MI: "Asignadas a mí",
+  MIS_VENCIDAS: "Mis vencidas",
+  POR_VALIDAR: "Por validar",
   FINALIZADAS: "Finalizadas",
 };
+
+// Campos por los que se puede ordenar el listado de incidencias.
+export const CAMPOS_ORDEN = ["fecha", "id", "titulo", "estado", "prioridad", "responsable", "prevista"] as const;
+export type CampoOrden = (typeof CAMPOS_ORDEN)[number];
 
 export const LIMITES = {
   TITULO_MAX: 120,

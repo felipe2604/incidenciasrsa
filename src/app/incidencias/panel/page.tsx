@@ -5,6 +5,7 @@ import { obtenerCatalogos } from "@/lib/catalogos";
 import { COLORES_ESTADO, ETIQUETAS_ESTADO, ETIQUETAS_FILTRO_RAPIDO, type OpcionCatalogo } from "@/lib/constants";
 import AccesoDenegado from "@/components/AccesoDenegado";
 import PanelGraficos from "@/components/PanelGraficos";
+import PanelAtencion from "@/components/PanelAtencion";
 
 function mapaEtiquetas(lista: OpcionCatalogo[]): Record<string, string> {
   return Object.fromEntries(lista.map((o) => [o.codigo, o.etiqueta]));
@@ -31,6 +32,8 @@ export default async function PanelPage() {
   return (
     <div>
       <h2 className="mb-4 text-xl font-semibold">Panel principal</h2>
+
+      <PanelAtencion atencion={datos.atencion} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {TARJETAS.map((t) => (

@@ -78,3 +78,99 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
 }
+
+/* Tema oscuro: se aplica con data-tema="oscuro" en <html> (ver SelectorTema y el
+   script de app/layout.tsx). Re-mapea las utilidades de color que usa la app. */
+:root[data-tema="oscuro"] { color-scheme: dark; --color-fondo: #0e1418; }
+[data-tema="oscuro"] body { background-color: #0e1418; background-image: none; color: #e4ecef; }
+[data-tema="oscuro"][data-aspecto="moderno"] body { background-image: linear-gradient(140deg, #10181d 0%, #0b1114 100%); color: #dbe6ea; }
+[data-tema="oscuro"][data-aspecto="moderno"] .app-header { background: #131d22; border-color: #24333b; }
+
+[data-tema="oscuro"] .bg-white { background-color: #172126; }
+[data-tema="oscuro"] .bg-gray-50,
+[data-tema="oscuro"] [class~="hover:bg-gray-50"]:hover { background-color: #1b272d; }
+[data-tema="oscuro"] .bg-gray-100,
+[data-tema="oscuro"] [class~="hover:bg-gray-100"]:hover,
+[data-tema="oscuro"] [class~="disabled:bg-gray-100"]:disabled { background-color: #202e35; }
+[data-tema="oscuro"] .bg-gray-800 { background-color: #3a4d57; }
+[data-tema="oscuro"] dialog { background-color: #172126; color: #e4ecef; }
+
+[data-tema="oscuro"] .text-gray-500 { color: #9db0b8; }
+[data-tema="oscuro"] .text-gray-600,
+[data-tema="oscuro"] [class~="disabled:text-gray-600"]:disabled { color: #acbcc3; }
+[data-tema="oscuro"] .text-gray-700 { color: #c3d0d5; }
+[data-tema="oscuro"] .text-gray-800 { color: #dfe8eb; }
+[data-tema="oscuro"] .text-red-600,
+[data-tema="oscuro"] .text-red-700 { color: #fca5a5; }
+[data-tema="oscuro"] .text-marca-900,
+[data-tema="oscuro"] .text-marca-800 { color: #ffb199; }
+[data-tema="oscuro"] .text-marca-700,
+[data-tema="oscuro"] .text-marca-600 { color: #ff9a73; }
+[data-tema="oscuro"][data-aspecto="moderno"] .text-marca-700,
+[data-tema="oscuro"][data-aspecto="moderno"] .text-marca-600 { color: #4fd3a9; }
+[data-tema="oscuro"] .text-blue-700 { color: #93c5fd; }
+[data-tema="oscuro"] .text-green-700,
+[data-tema="oscuro"] .text-green-800 { color: #86efac; }
+[data-tema="oscuro"] .text-amber-600 { color: #fbbf24; }
+[data-tema="oscuro"] .text-amber-900 { color: #fde68a; }
+
+[data-tema="oscuro"] .border-marca-50,
+[data-tema="oscuro"] .border-marca-100,
+[data-tema="oscuro"] .border-marca-200,
+[data-tema="oscuro"] .border-marca-300,
+[data-tema="oscuro"] .border-gray-100,
+[data-tema="oscuro"] .border-gray-200,
+[data-tema="oscuro"] .border-gray-300 { border-color: #2c3b43; }
+/* Color de borde por defecto (especificidad 0): las utilidades border-* siguen mandando. */
+:where([data-tema="oscuro"]) *,
+:where([data-tema="oscuro"]) ::before,
+:where([data-tema="oscuro"]) ::after { border-color: #2c3b43; }
+[data-tema="oscuro"][data-aspecto="moderno"] .border-marca-100,
+[data-tema="oscuro"][data-aspecto="moderno"] .border-marca-200 { border-color: #2c3b43; }
+[data-tema="oscuro"] .divide-marca-100 > :not([hidden]) ~ :not([hidden]) { border-color: #2c3b43; }
+[data-tema="oscuro"] .border-red-300 { border-color: rgba(248, 113, 113, .5); }
+[data-tema="oscuro"] .border-green-300 { border-color: rgba(74, 222, 128, .45); }
+[data-tema="oscuro"] .border-amber-200 { border-color: rgba(245, 158, 11, .35); }
+[data-tema="oscuro"] .border-blue-200 { border-color: rgba(96, 165, 250, .35); }
+
+[data-tema="oscuro"] [class~="bg-marca-100/20"],
+[data-tema="oscuro"] [class~="bg-marca-100/30"],
+[data-tema="oscuro"] [class~="bg-marca-100/40"],
+[data-tema="oscuro"] [class~="bg-marca-100/50"] { background-color: rgba(255, 255, 255, .05); }
+[data-tema="oscuro"] [class~="hover:bg-marca-100/30"]:hover,
+[data-tema="oscuro"] [class~="hover:bg-marca-100/50"]:hover,
+[data-tema="oscuro"] [class~="hover:bg-marca-100"]:hover { background-color: rgba(255, 255, 255, .09); }
+[data-tema="oscuro"] [class~="hover:bg-red-50"]:hover { background-color: rgba(248, 113, 113, .14); }
+[data-tema="oscuro"] .bg-amber-50 { background-color: rgba(245, 158, 11, .12); }
+[data-tema="oscuro"] [class~="bg-blue-50/60"] { background-color: rgba(59, 130, 246, .12); }
+
+/* Etiquetas de estado (COLORES_ESTADO) */
+[data-tema="oscuro"] .bg-gray-200 { background-color: #2b3a42; }
+[data-tema="oscuro"] .bg-gray-400 { background-color: #51636c; }
+[data-tema="oscuro"] .bg-slate-300 { background-color: #33434b; }
+[data-tema="oscuro"] .text-slate-700 { color: #b5c3ca; }
+[data-tema="oscuro"] .bg-yellow-200 { background-color: rgba(250, 204, 21, .2); }
+[data-tema="oscuro"] .text-yellow-900 { color: #fde68a; }
+[data-tema="oscuro"] .bg-blue-200 { background-color: rgba(96, 165, 250, .22); }
+[data-tema="oscuro"] .text-blue-900 { color: #bfdbfe; }
+[data-tema="oscuro"] .bg-orange-200 { background-color: rgba(251, 146, 60, .22); }
+[data-tema="oscuro"] .text-orange-900 { color: #fed7aa; }
+[data-tema="oscuro"] .bg-purple-200 { background-color: rgba(192, 132, 252, .22); }
+[data-tema="oscuro"] .text-purple-900 { color: #e9d5ff; }
+[data-tema="oscuro"] .bg-indigo-200 { background-color: rgba(129, 140, 248, .22); }
+[data-tema="oscuro"] .text-indigo-900 { color: #c7d2fe; }
+[data-tema="oscuro"] .bg-green-200 { background-color: rgba(74, 222, 128, .2); }
+[data-tema="oscuro"] .text-green-900 { color: #bbf7d0; }
+[data-tema="oscuro"] .bg-red-200 { background-color: rgba(248, 113, 113, .22); }
+[data-tema="oscuro"] .text-red-900 { color: #fecaca; }
+[data-tema="oscuro"] .bg-marca-200 { background-color: rgba(250, 163, 7, .25); color: #ffe2a8; }
+
+[data-tema="oscuro"] :is(input, select, textarea) { background-color: #101a1f; color: #e4ecef; border-color: #34444c; }
+[data-tema="oscuro"][data-aspecto="moderno"] :is(input, select, textarea) { border-color: #34444c; }
+[data-tema="oscuro"] :is(input, textarea)::placeholder { color: #7f929b; }
+[data-tema="oscuro"] :is(input, select, textarea):disabled { background-color: #1a252b; color: #8fa2ab; }
+
+/* Barra de acciones del detalle de incidencia */
+@media (max-width: 639px) {
+  .barra-acciones { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+}

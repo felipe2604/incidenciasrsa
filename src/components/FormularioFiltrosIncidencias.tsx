@@ -9,6 +9,7 @@ export default function FormularioFiltrosIncidencias({ parametros, catalogos, in
   return (
     <form className="mb-5 grid grid-cols-1 gap-3 border-y border-marca-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
       {!informes && <input type="hidden" name="filtroRapido" value={parametros.filtroRapido || ""} />}
+      {!informes && ["vista", "orden", "dir", "tamano"].map((clave) => parametros[clave] ? <input key={clave} type="hidden" name={clave} value={parametros[clave]} /> : null)}
       <label className="text-xs font-medium">Buscar
         <input name="texto" defaultValue={parametros.texto || ""} className="mt-1 w-full rounded-md border p-2 text-sm" />
       </label>

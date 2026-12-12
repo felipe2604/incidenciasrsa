@@ -1,12 +1,18 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { obtenerUsuarioActual } from "@/lib/sesion";
 import { leerFiltrosIncidencias, listarIncidencias } from "@/lib/incidencias";
 import { obtenerCatalogos } from "@/lib/catalogos";
 import { ETIQUETAS_ESTADO, ETIQUETAS_FILTRO_RAPIDO, COLORES_ESTADO } from "@/lib/constants";
+import { consultaDeFiltros, enlaceConParametros, leerPaginacion, paginar } from "@/lib/paginacion";
 import FormularioFiltrosIncidencias from "@/components/FormularioFiltrosIncidencias";
 import AccesoDenegado from "@/components/AccesoDenegado";
 import ModalNuevaIncidencia from "@/components/ModalNuevaIncidencia";
 import UbicacionCategoriaIncidencia from "@/components/UbicacionCategoriaIncidencia";
+import TablaIncidencias from "@/components/TablaIncidencias";
+import Paginador from "@/components/Paginador";
+import SelectorVista from "@/components/SelectorVista";
+import FiltrosGuardados from "@/components/FiltrosGuardados";
 
 const COLOR_PRIORIDAD: Record<string, string> = {
   BAJA: "border-l-gray-300",
@@ -23,9 +29,10 @@ export default async function ListadoIncidenciasPage({
   searchParams: Promise<ParametrosBusqueda>;
 }) {
   const parametros = await searchParams;
-  let incidencias, catalogos;
+  let incidencias, catalogos, correo;
   try {
     const actor = await obtenerUsuarioActual();
+    correo = actor.email;
     [incidencias, catalogos] = await Promise.all([
       listarIncidencias(actor, leerFiltrosIncidencias(new URLSearchParams(
         Object.entries(parametros).filter(([, valor]) => !!valor) as [string, string][]
@@ -36,18 +43,24 @@ export default async function ListadoIncidenciasPage({
     return <AccesoDenegado mensaje={(e as Error).message} />;
   }
 
-  const parametrosSinFiltroRapido = new URLSearchParams();
-  Object.entries(parametros).forEach(([clave, valor]) => {
-    if (clave !== "filtroRapido" && valor) parametrosSinFiltroRapido.set(clave, valor);
-  });
-  const cadena = parametrosSinFiltroRapido.toString();
-  const hrefSinFiltroRapido = `/incidencias${cadena ? `?${cadena}` : ""}`;
+  // La vista del URL manda; si no hay, se usa la última elegida (cookie) y, por defecto, tarjetas.
+  const preferida = (await cookies()).get("rsa-vista")?.value;
+  const vista = (parametros.vista || preferida) === "tabla" ? "tabla" : "tarjetas";
+  const { pagina: paginaSolicitada, tamano } = leerPaginacion(parametros);
+  const pagina = paginar(incidencias, paginaSolicitada, tamano);
+
+  const hrefSinFiltroRapido = enlaceConParametros("/incidencias", parametros, { filtroRapido: undefined, pagina: undefined });
 
   return (
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-xl font-semibold">Incidencias</h2>
-        <ModalNuevaIncidencia catalogos={catalogos} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SelectorVista vista={vista}
+            hrefTarjetas={enlaceConParametros("/incidencias", parametros, { vista: "tarjetas" })}
+            hrefTabla={enlaceConParametros("/incidencias", parametros, { vista: "tabla" })} />
+          <ModalNuevaIncidencia catalogos={catalogos} />
+        </div>
       </div>
 
       {parametros.filtroRapido && (
@@ -61,13 +74,16 @@ export default async function ListadoIncidenciasPage({
         </div>
       )}
 
-      <FormularioFiltrosIncidencias parametros={parametros} catalogos={catalogos} />
+      <FiltrosGuardados correo={correo} consultaActual={consultaDeFiltros(parametros)} />
+      <FormularioFiltrosIncidencias key={consultaDeFiltros(parametros)} parametros={parametros} catalogos={catalogos} />
 
       {incidencias.length === 0 ? (
         <p className="text-gray-500">No hay incidencias para mostrar.</p>
+      ) : vista === "tabla" ? (
+        <TablaIncidencias incidencias={pagina.items} catalogos={catalogos} parametros={parametros} />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {incidencias.map((i) => (
+          {pagina.items.map((i) => (
             <Link
               key={i.idIncidencia}
               href={`/incidencias/${i.idIncidencia}`}
@@ -93,6 +109,8 @@ export default async function ListadoIncidenciasPage({
           ))}
         </div>
       )}
+
+      {incidencias.length > 0 && <Paginador pagina={pagina} parametros={parametros} tamano={tamano} />}
     </div>
   );
 }

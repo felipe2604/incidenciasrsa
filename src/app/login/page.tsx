@@ -5,6 +5,7 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import SelectorAspecto from "@/components/SelectorAspecto";
+import SelectorTema from "@/components/SelectorTema";
 
 function LoginContenido() {
   const params = useSearchParams();
@@ -39,7 +40,7 @@ function LoginContenido() {
   }
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-6 text-center">
-      <SelectorAspecto />
+      <div className="flex flex-wrap items-center justify-center gap-3"><SelectorAspecto /><SelectorTema /></div>
       <Image src="/logo.png" alt="Residencial Santa Aurelia" width={96} height={96} className="h-20 w-20 rounded-md object-contain sm:h-24 sm:w-24" priority />
       <h1 className="max-w-sm text-xl font-bold text-marca-700 sm:max-w-md sm:text-2xl">
         Incidencias Residencial Santa Aurelia

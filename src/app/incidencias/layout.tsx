@@ -5,6 +5,7 @@ import { obtenerUsuarioActual } from "@/lib/sesion";
 import { ErrorAplicacion, tienePermiso } from "@/lib/permissions";
 import CerrarSesionBoton from "@/components/CerrarSesionBoton";
 import SelectorAspecto from "@/components/SelectorAspecto";
+import SelectorTema from "@/components/SelectorTema";
 import NavegacionModerna from "@/components/NavegacionModerna";
 import CampanaNotificaciones from "@/components/CampanaNotificaciones";
 import NavegacionActual from "@/components/NavegacionActual";
@@ -54,6 +55,7 @@ export default async function IncidenciasLayout({ children }: { children: React.
           </Link>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <SelectorAspecto />
+            <SelectorTema />
             <CampanaNotificaciones key={actor.email} correo={actor.email} />
             <Link href="/incidencias/perfil" className="hidden font-medium hover:underline sm:inline">{actor.nombre || actor.email}</Link>
             <CerrarSesionBoton />
