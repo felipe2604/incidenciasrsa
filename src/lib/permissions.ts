@@ -84,9 +84,14 @@ export function esResponsable(usuario: Usuario, incidencia: Pick<Incidencia, "re
     !!incidencia.responsable && usuario.id_unico !== false && incidencia.responsable === usuario.id_usuario;
 }
 
-export function puedeCambiarEstado(usuario: Usuario, usuarioCreador: string, correoCreador?: string): boolean {
+// Con el permiso "propias", cambia el estado quien creó la incidencia o quien
+// es su responsable actual (la reasignación transfiere esa capacidad).
+export function puedeCambiarEstado(
+  usuario: Usuario,
+  incidencia: Pick<Incidencia, "usuario_creador" | "usuario_creador_email" | "responsable" | "responsable_email">,
+): boolean {
   return tienePermiso(usuario, "INCIDENCIAS_CAMBIAR_ESTADO") ||
-    (tienePermiso(usuario, "INCIDENCIAS_CAMBIAR_ESTADO_PROPIAS") && esCreador(usuario, { usuario_creador: usuarioCreador, usuario_creador_email: correoCreador }));
+    (tienePermiso(usuario, "INCIDENCIAS_CAMBIAR_ESTADO_PROPIAS") && (esCreador(usuario, incidencia) || esResponsable(usuario, incidencia)));
 }
 
 export function transicionesPermitidas(usuario: Usuario, estado: Estado): Estado[] {

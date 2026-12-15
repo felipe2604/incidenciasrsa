@@ -54,7 +54,12 @@ export default async function DetalleIncidenciaPage({ params }: { params: Promis
     comentarios, archivos, auditoria, nombre,
   });
 
-  const puedeCambiarEstadoActual = puedeCambiarEstado(actor, incidencia.usuarioCreador, incidencia.usuarioCreadorEmail);
+  const puedeCambiarEstadoActual = puedeCambiarEstado(actor, {
+    usuario_creador: incidencia.usuarioCreador,
+    usuario_creador_email: incidencia.usuarioCreadorEmail,
+    responsable: incidencia.responsable,
+    responsable_email: incidencia.responsableEmail,
+  });
   const transicionesPosibles = transicionesPermitidas(actor, incidencia.estado as Estado);
   const puedeEditar =
     tienePermiso(actor, "INCIDENCIAS_EDITAR") ||

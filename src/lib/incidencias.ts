@@ -321,7 +321,7 @@ export async function crearIncidencia(actor: Usuario, datos: DatosIncidenciaNuev
 export type DatosIncidenciaEdicion = DatosIncidenciaNueva & { estado?: Estado };
 
 function prepararCambioEstado(actor: Usuario, inc: Incidencia, nuevoEstado: string, ahora: string) {
-  if (!puedeCambiarEstado(actor, inc.usuario_creador, inc.usuario_creador_email)) {
+  if (!puedeCambiarEstado(actor, inc)) {
     throw new ErrorAplicacion("PERMISO_DENEGADO", "No tiene permisos para cambiar el estado de esta incidencia.");
   }
   if (!transicionesPermitidas(actor, inc.estado).includes(nuevoEstado as Estado)) {

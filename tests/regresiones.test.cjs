@@ -175,17 +175,31 @@ test("estado propio en edición conserva el actual y actualiza resolución, reap
   assert.equal(fila.fecha_estado_final, "");
 });
 
-test("ser asignado no permite cambiar el estado ni guardar edición de incidencias ajenas", async () => {
+test("el responsable asignado cambia el estado, pero no edita incidencias ajenas; el cambio de responsable transfiere el permiso", async () => {
   for (const rol of ["VOCAL", "COORDINADOR", "ADMINISTRADOR_FINCAS"]) {
     const actor = { ...vocal, rol };
     const fila = { id_incidencia: "ESTADO-AJENO", usuario_creador: admin.id_usuario, usuario_creador_email: admin.email,
       responsable_email: actor.email, tipo_ubicacion: "BLOQUE", bloque: "B2", estado: "ASIGNADA", titulo: "Original" };
     const escrituras = [];
     const lib = entornoIncidencias([fila], [actor], escrituras);
-    await assert.rejects(() => lib.cambiarEstadoIncidencia(actor, fila.id_incidencia, "EN_CURSO"), (error) => error.codigo === "PERMISO_DENEGADO");
     await assert.rejects(() => lib.actualizarIncidencia(actor, fila.id_incidencia, { ...datosEdicionEstado, estado: "EN_CURSO" }), (error) => error.codigo === "PERMISO_DENEGADO");
     assert.equal(escrituras.length, 0);
+    await lib.cambiarEstadoIncidencia(actor, fila.id_incidencia, "EN_CURSO");
+    assert.equal(fila.estado, "EN_CURSO");
+    fila.responsable_email = "otra.persona@example.invalid";
+    await assert.rejects(() => lib.cambiarEstadoIncidencia(actor, fila.id_incidencia, "RESUELTA"), (error) => error.codigo === "PERMISO_DENEGADO");
+    assert.equal(fila.estado, "EN_CURSO");
   }
+});
+
+test("creador, responsable, ADMIN y PRESIDENTE cambian estado; un tercero no", () => {
+  const inc = { usuario_creador: "U-CREA", usuario_creador_email: "crea@example.invalid", responsable: "U-RESP", responsable_email: "resp@example.invalid" };
+  const como = (rol, id, email) => ({ ...vocal, rol, id_usuario: id, email, id_unico: true });
+  assert.equal(permisos.puedeCambiarEstado(como("VOCAL", "U-CREA", "crea@example.invalid"), inc), true);
+  assert.equal(permisos.puedeCambiarEstado(como("VOCAL", "U-RESP", "resp@example.invalid"), inc), true);
+  assert.equal(permisos.puedeCambiarEstado(como("ADMIN", "U-X", "x@example.invalid"), inc), true);
+  assert.equal(permisos.puedeCambiarEstado(como("PRESIDENTE", "U-Y", "y@example.invalid"), inc), true);
+  assert.equal(permisos.puedeCambiarEstado(como("VOCAL", "U-Z", "z@example.invalid"), inc), false);
 });
 
 test("solo ADMIN puede salir de Cancelada a cualquier otro estado", async () => {
@@ -358,14 +372,15 @@ test("crear asigna al creador por defecto y permite elegir cualquier cuenta acti
   await assert.rejects(() => lib.crearIncidencia(vocal, { ...datos, fechaPrevistaActuacion: "2026-02-30" }));
 });
 
-test("asignar permite leer fuera de ámbito sin dar edición ni revelar descripciones confidenciales", async () => {
+test("asignar permite leer fuera de ámbito y cambiar estado, sin dar edición ni revelar descripciones confidenciales", async () => {
   const fila = { id_incidencia: "ASIGNADA", usuario_creador: admin.id_usuario, usuario_creador_email: admin.email, responsable: vocal.id_usuario,
     responsable_email: vocal.email, tipo_ubicacion: "BLOQUE", bloque: "B2", estado: "REGISTRADA", titulo: "Asignada", confidencial: true, descripcion: "Privada" };
   const lib = entornoIncidencias([fila]);
   assert.equal((await lib.listarIncidencias(vocal)).length, 1);
   assert.equal((await lib.obtenerIncidenciaDetalle(vocal, "ASIGNADA")).descripcion, "(Información confidencial)");
   await assert.rejects(() => lib.actualizarIncidencia(vocal, "ASIGNADA", {}), (error) => error.codigo === "PERMISO_DENEGADO");
-  await assert.rejects(() => lib.cambiarEstadoIncidencia(vocal, "ASIGNADA", "ASIGNADA"), (error) => error.codigo === "PERMISO_DENEGADO");
+  await lib.cambiarEstadoIncidencia(vocal, "ASIGNADA", "ASIGNADA");
+  assert.equal(fila.estado, "ASIGNADA");
   const otra = { ...vocal, email: "otra@example.invalid", id_unico: false };
   assert.equal((await lib.listarIncidencias(otra)).length, 0);
 });
