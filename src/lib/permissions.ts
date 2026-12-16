@@ -95,11 +95,12 @@ export function puedeCambiarEstado(
 }
 
 export function transicionesPermitidas(usuario: Usuario, estado: Estado): Estado[] {
-  if (usuario.rol === ROLES.ADMIN && estado === ESTADOS.CANCELADA) {
+  const esAdministrador = usuario.rol === ROLES.ADMIN || usuario.rol === ROLES.PRESIDENTE;
+  if (esAdministrador && estado === ESTADOS.CANCELADA) {
     return Object.values(ESTADOS).filter((destino) => destino !== ESTADOS.CANCELADA);
   }
   const habituales = TRANSICIONES_ESTADO[estado] || [];
-  return usuario.rol === ROLES.ADMIN && estado === ESTADOS.REGISTRADA ? [...habituales, ESTADOS.EN_CURSO] : habituales;
+  return esAdministrador && estado === ESTADOS.REGISTRADA ? [...habituales, ESTADOS.EN_CURSO] : habituales;
 }
 
 export function puedeColaborar(usuario: Usuario, usuarioCreador: string, correoCreador?: string): boolean {

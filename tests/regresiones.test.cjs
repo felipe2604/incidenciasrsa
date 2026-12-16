@@ -140,8 +140,8 @@ test("todos los perfiles cambian estado propio por separado y al guardar la edic
   }
 });
 
-test("el selector de edición no permite saltos ADMIN ni guarda parcialmente una transición inválida", async () => {
-  for (const rol of ["PRESIDENTE", "VOCAL", "COORDINADOR", "ADMINISTRADOR_FINCAS"]) {
+test("el selector de edición rechaza transiciones no permitidas y no guarda parcialmente", async () => {
+  for (const rol of ["VOCAL", "COORDINADOR", "ADMINISTRADOR_FINCAS"]) {
     const actor = { ...vocal, rol };
     const fila = { id_incidencia: "EDICION-INVALIDA", usuario_creador: actor.id_usuario, usuario_creador_email: actor.email,
       tipo_ubicacion: "BLOQUE", bloque: "B1", estado: "REGISTRADA", titulo: "Original" };
@@ -202,20 +202,23 @@ test("creador, responsable, ADMIN y PRESIDENTE cambian estado; un tercero no", (
   assert.equal(permisos.puedeCambiarEstado(como("VOCAL", "U-Z", "z@example.invalid"), inc), false);
 });
 
-test("solo ADMIN puede salir de Cancelada a cualquier otro estado", async () => {
+test("ADMIN y PRESIDENTE pueden salir de Cancelada a cualquier otro estado", async () => {
   for (const destino of Object.values(constantes.ESTADOS).filter((estado) => estado !== "CANCELADA")) {
-    const fila = { id_incidencia: "CANCELADA-TEST", usuario_creador: admin.id_usuario, usuario_creador_email: admin.email,
-      tipo_ubicacion: "BLOQUE", bloque: "B1", estado: "CANCELADA", fecha_resolucion: "2020-01-01", fecha_estado_final: "2020-01-01", archivada: true };
-    const lib = entornoIncidencias([fila]);
-    await lib.cambiarEstadoIncidencia(admin, fila.id_incidencia, destino);
-    assert.equal(fila.estado, destino);
-    assert.equal(fila.archivada, false);
-    if (!["RESUELTA", "CERRADA"].includes(destino)) {
-      assert.equal(fila.fecha_resolucion, "");
-      assert.equal(fila.fecha_estado_final, "");
+    for (const rol of ["ADMIN", "PRESIDENTE"]) {
+      const actor = { ...admin, rol };
+      const fila = { id_incidencia: "CANCELADA-TEST", usuario_creador: admin.id_usuario, usuario_creador_email: admin.email,
+        tipo_ubicacion: "BLOQUE", bloque: "B1", estado: "CANCELADA", fecha_resolucion: "2020-01-01", fecha_estado_final: "2020-01-01", archivada: true };
+      const lib = entornoIncidencias([fila]);
+      await lib.cambiarEstadoIncidencia(actor, fila.id_incidencia, destino);
+      assert.equal(fila.estado, destino);
+      assert.equal(fila.archivada, false);
+      if (!["RESUELTA", "CERRADA"].includes(destino)) {
+        assert.equal(fila.fecha_resolucion, "");
+        assert.equal(fila.fecha_estado_final, "");
+      }
     }
   }
-  for (const rol of ["PRESIDENTE", "ADMINISTRADOR_FINCAS", "VOCAL", "COORDINADOR"]) {
+  for (const rol of ["ADMINISTRADOR_FINCAS", "VOCAL", "COORDINADOR"]) {
     const actor = { ...vocal, rol };
     const fila = { id_incidencia: "CANCELADA-TEST", usuario_creador: actor.id_usuario, usuario_creador_email: actor.email,
       tipo_ubicacion: "BLOQUE", bloque: "B1", estado: "CANCELADA" };
@@ -224,13 +227,13 @@ test("solo ADMIN puede salir de Cancelada a cualquier otro estado", async () => 
   }
 });
 
-test("Registrada a En curso es exclusivo de ADMIN y no permite estados inventados", async () => {
+test("Registrada a En curso es exclusivo de ADMIN y PRESIDENTE y no permite estados inventados", async () => {
   for (const rol of Object.values(constantes.ROLES)) {
     const actor = { ...vocal, rol };
     const fila = { id_incidencia: "REGISTRADA-TEST", usuario_creador: actor.id_usuario, usuario_creador_email: actor.email,
       tipo_ubicacion: "BLOQUE", bloque: "B1", estado: "REGISTRADA" };
     const lib = entornoIncidencias([fila]);
-    if (rol === "ADMIN") {
+    if (rol === "ADMIN" || rol === "PRESIDENTE") {
       await lib.cambiarEstadoIncidencia(actor, fila.id_incidencia, "EN_CURSO");
       assert.equal(fila.estado, "EN_CURSO");
     } else {
